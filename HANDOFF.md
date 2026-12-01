@@ -2,6 +2,9 @@
 
 Read this first when setting up or working on this project on another computer.
 
+> **Branch `improved-dstar-lite` (2026-12-01):** the thesis now focuses on improving D* Lite as an algorithm.
+> See `HANDOFF_OBJECTIVES.md` for the revised objectives (draft) and `IMPROVED_DSTAR_LITE.md` for the code and results.
+
 ## What this is
 A thesis prototype for a group at the University of the Cordilleras: a graph-based rerouting system for
 Barangay Guisad (Guisad Central and Guisad Surong), Baguio City, during landslide road closures.

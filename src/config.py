@@ -43,3 +43,10 @@ NOT_DRIVABLE_HIGHWAY_TYPES = {
     "escalator",   # moving stairs
     "track",       # rough tracks a rescue vehicle may not manage
 }
+
+# The port the page runs on: http://127.0.0.1:8000
+PORT = 8000
+
+# How many landmark junctions the improved D* Lite's landmark guide uses.
+# More landmarks give a closer guide but cost more memory and more work per junction.
+LANDMARK_COUNT = 8

@@ -44,6 +44,7 @@
 <div id="layout">
   <div id="panel">
     <h1>Guisad Rerouting System</h1>
+    <div class="hint small">This version adds the improved D* Lite next to the original D* Lite.</div>
     <label>Travel mode
       <select id="mode"><option value="vehicle">Vehicle (rescue)</option><option value="walking">Walking (evacuees)</option></select>
     </label>
@@ -124,7 +125,13 @@ const ROUTES = [
   { key: "dijkstra", name: "Dijkstra", color: "#2ca02c", weight: 17, opacity: 1 },
   { key: "bidirectional", name: "Bidirectional Dijkstra", color: "#ffd400", weight: 13, opacity: 1 },
   { key: "astar", name: "A*", color: "#00b8d9", weight: 9, opacity: 1 },
-  { key: "dstar", name: "D* Lite", color: "#1a56c4", weight: 5, opacity: 1 },
+  { key: "dstar", name: "D* Lite (original)", color: "#1a56c4", weight: 5, opacity: 1 },
+  // The improved D* Lite versions being tested. The two partial versions only appear in the
+  // table (noLine), since their routes are the same as the original's. The full version
+  // gets a thin black line, so it can be checked against the others on the map.
+  { key: "dstar_lean", name: "D* Lite + lean first search", color: "#8fb3f2", weight: 0, opacity: 1, noLine: true },
+  { key: "dstar_landmarks", name: "D* Lite + landmarks", color: "#0b2a63", weight: 0, opacity: 1, noLine: true },
+  { key: "dstar_improved", name: "Improved D* Lite (all three)", color: "#111111", weight: 3, opacity: 1 },
   { key: "greedy", name: "Greedy Best-First", color: "#8e44ad", weight: 2, opacity: 1 },
   { key: "walking", label: "Walking route", color: "#8b4513", weight: 3, opacity: 1, dashArray: "3 7" },
 ];
@@ -287,7 +294,7 @@ const hasLine = (state, key) => Boolean(state.start && state[key] && state[key].
 function drawRoutes(state) {
   routeLayer.clearLayers();
   for (const route of ROUTES) {
-    if (!hasLine(state, route.key) || hiddenRoutes.has(route.key)) continue;
+    if (route.noLine || !hasLine(state, route.key) || hiddenRoutes.has(route.key)) continue;
     for (const id of state[route.key].segments) {
       L.polyline(roadLines[id].segment.line, {
         color: route.color, weight: route.weight, opacity: route.opacity,
@@ -317,7 +324,7 @@ function showMapKey(state) {
   for (const route of ROUTES) {
     // Every route that exists is listed, so no line on the map is ever left unexplained.
     // The "before" route is listed further down, next to "Closed road", without a checkbox.
-    if (!hasLine(state, route.key) || route.key === "before_route") continue;
+    if (route.noLine || !hasLine(state, route.key) || route.key === "before_route") continue;
     const sample = route.dashArray
       ? `<span class="line" style="height:0;border-top:${route.weight}px dashed ${route.color}"></span>`
       : lineSample(route.color, Math.max(3, Math.min(route.weight, 10)), route.opacity);
@@ -385,7 +392,7 @@ function comparisonTable(state) {
     // A route slower than the fastest one is marked, which only Greedy Best-First can do.
     const extra = result.time_s - fastest > 0.05 ? ` <b>(+${minutes(result.time_s - fastest)})</b>` : "";
     // After the first click, D* Lite only repairs its earlier search, so its numbers are small.
-    const note = key === "dstar" ? (result.first_search ? " (first search)" : " (repair only)") : "";
+    const note = key.startsWith("dstar") ? (result.first_search ? " (first search)" : " (repair only)") : "";
     return `<tr><td><span class="swatch" style="background:${color}"></span>${name}${note}</td>` +
       `<td>${Math.round(result.length_m)} m</td><td>${minutes(result.time_s)}${extra}</td>` +
       `<td>${result.expanded}</td><td>${result.ms.toFixed(2)}</td></tr>`;
@@ -393,7 +400,9 @@ function comparisonTable(state) {
   return `<table class="compare"><tr><th>Algorithm</th><th>Distance</th><th>Travel time</th>` +
     `<th>Junctions checked</th><th>Search time (ms)</th></tr>${rows}</table>` +
     `<div class="small">Junctions checked shows how much searching each algorithm did (fewer is less work). ` +
-    `Search time depends on the computer and changes slightly on every run.</div>`;
+    `Search time depends on the computer and changes slightly on every run.</div>` +
+    `<div class="small">The D* Lite rows are the original and the three improved versions. Only the full version ` +
+    `has a map line (thin black); the other two take the same route as the original.</div>`;
 }
 
 // Asks the backend for the current results, then displays them.
@@ -467,8 +476,10 @@ function connectControls() {
     const view = L.featureGroup([startMarker, ...closedLines]).getBounds();
     map.fitBounds(view.pad(1.5), { maxZoom: 17 });
   };
+  const marks = network.landmarks.vehicle;
   document.getElementById("assumptions").textContent =
-    `Assumed speeds: vehicle ${network.speeds.vehicle} km/h, walking ${network.speeds.walking} km/h. Facilities unverified.`;
+    `Assumed speeds: vehicle ${network.speeds.vehicle} km/h, walking ${network.speeds.walking} km/h. Facilities unverified. ` +
+    `Landmark guide: ${marks.count} landmarks per travel mode, computed once at startup with all roads open.`;
 }
 
 // Runs once when the page opens: load the data, draw it, show the first results.

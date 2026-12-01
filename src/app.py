@@ -1,4 +1,5 @@
-"""The web server. It connects the backend to the page."""
+"""The web server. It connects the backend to the page, and also runs the improved
+D* Lite versions (see dstar_lite_improved.py) next to the original."""
 
 # Flask receives requests from the browser and sends back answers.
 from flask import Flask, jsonify, render_template, request
@@ -6,7 +7,7 @@ from flask import Flask, jsonify, render_template, request
 import config
 from analysis import describe_path, destination_names, isolation_report, rank_critical_roads, route_from_node
 from searches import SEARCHES
-from dstar_lite import DStarLite
+from dstar_lite_improved import VARIANTS, Landmarks, make_planner
 from network import MODES, distance_m, load_network, read_json
 
 # Tell Flask where the page and its supporting files are.
@@ -19,22 +20,26 @@ network = load_network()
 # Read the prepared demo closures.
 scenarios = read_json(config.DATA_DIR / "scenarios.json")
 
+# The landmark times for each travel mode, worked out once at startup with all roads open.
+landmarks = {mode: Landmarks(network.graphs[mode], config.LANDMARK_COUNT) for mode in MODES}
+
 # Finished D* Lite planners are kept here, so each one can reuse its earlier work.
+# There is one planner per version, so every version keeps its own earlier work.
 planners = {}
 
 # The most planners to keep. Every new clicked start creates one, so this limits memory.
 MAX_PLANNERS = 300
 
 
-def dstar_route(mode, target, start):
-    """Gets the D* Lite route, creating the planner the first time it is needed."""
-    key = (mode, target, start)
+def dstar_route(variant, mode, target, start):
+    """Gets one D* Lite version's route, creating its planner the first time it is needed."""
+    key = (variant, mode, target, start)
     # A new planner has to do a full first search. A saved one only repairs changes.
     first_search = key not in planners
     if first_search:
         if len(planners) >= MAX_PLANNERS:
             planners.clear()
-        planners[key] = DStarLite(network, mode, start, network.goals(mode, target))
+        planners[key] = make_planner(variant, network, mode, start, network.goals(mode, target), landmarks[mode])
     result = planners[key].plan(network.closed)
     result["first_search"] = first_search
     # Add the road segments and the distance, so the page can draw the route.
@@ -102,6 +107,8 @@ def get_network():
         ],
         "scenarios": [scenario["name"] for scenario in scenarios],
         "speeds": {"vehicle": config.VEHICLE_SPEED_KPH, "walking": config.WALKING_SPEED_KPH},
+        "landmarks": {mode: {"count": item.count, "build_ms": item.build_ms, "stored_numbers": item.stored_numbers}
+                      for mode, item in landmarks.items()},
     })
 
 
@@ -142,7 +149,8 @@ def get_state():
             "before_route": without_nodes(route_from_node(network, mode, start, target, intact=True)),
             # D* Lite reuses its earlier search, so after the first click its numbers show
             # only the repair work. "first_search" tells the page which case it is.
-            "dstar": without_nodes(dstar_route(mode, target, start)),
+            # Every D* Lite version: the original, and the three improved ones.
+            **{variant: without_nodes(dstar_route(variant, mode, target, start)) for variant in VARIANTS},
             **{name: without_nodes(answer) for name, answer in compared.items()},
         })
         # In vehicle mode, also give the walking route from the same spot, so the page
@@ -196,4 +204,4 @@ def critical():
     return jsonify(rank_critical_roads(network, *choices))
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=8000, debug=False, threaded=False)
+    app.run(host="127.0.0.1", port=config.PORT, debug=False, threaded=False)
